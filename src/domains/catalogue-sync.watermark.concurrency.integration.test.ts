@@ -7,6 +7,7 @@ import {
   migrationStatements,
   PROVIDER_RESOURCE_LICENSE_TRIGGER_SQL,
 } from '@/db/testing/create-catalogue-schema';
+import { registerResourceLinkCases } from '@/db/testing/resource-link.postgres-cases';
 
 /**
  * Multi-session PostgreSQL regressions for #404. PGlite cannot exercise
@@ -169,10 +170,10 @@ describe.skipIf(!connectionString)('catalogue watermark commit ordering (Postgre
     for (const statement of migrationStatements('0038_catalogue_watermark_allocator.sql')) {
       await sql.unsafe(statement);
     }
-    for (const statement of migrationStatements('0043_provider_aware_legacy_bibles.sql')) {
+    for (const statement of migrationStatements('0042_provider_aware_legacy_bibles.sql')) {
       await sql.unsafe(statement);
     }
-    for (const statement of migrationStatements('0044_provider_identity_license_watermarks.sql')) {
+    for (const statement of migrationStatements('0043_provider_identity_license_watermarks.sql')) {
       await sql.unsafe(statement);
     }
     for (const statement of migrationStatements(
@@ -200,6 +201,7 @@ describe.skipIf(!connectionString)('catalogue watermark commit ordering (Postgre
       '0045_license_facts_expand.sql',
       '0046_license_notice_bridge_and_watermarks.sql',
       '0047_license_review_state.sql',
+      '0048_provider_resource_link_expand.sql',
     ]) {
       for (const statement of migrationStatements(name)) await sql.unsafe(statement);
     }
@@ -349,4 +351,5 @@ describe.skipIf(!connectionString)('catalogue watermark commit ordering (Postgre
     }
   });
   registerLicenseReleaseCases(sql, () => legacy);
+  registerResourceLinkCases(sql);
 });
