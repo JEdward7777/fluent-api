@@ -337,6 +337,20 @@
       "when": 1794933775379,
       "tag": "0047_license_review_state",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1794933775380,
+      "tag": "0048_provider_resource_link_expand",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1794933775381,
+      "tag": "0049_provider_resource_link_bridge",
+      "breakpoints": true
     }
   ]
 }
