@@ -344,6 +344,13 @@
       "when": 1794344009004,
       "tag": "0048_provider_resource_link_bridge",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1794344009005,
+      "tag": "0049_canonical_resource_watermarks",
+      "breakpoints": true
     }
   ]
 }
