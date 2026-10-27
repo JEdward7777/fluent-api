@@ -351,6 +351,13 @@
       "when": 1794933775381,
       "tag": "0049_provider_resource_link_bridge",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794933775382,
+      "tag": "0050_canonical_resource_watermarks",
+      "breakpoints": true
     }
   ]
 }
