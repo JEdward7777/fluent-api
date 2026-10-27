@@ -351,6 +351,13 @@
       "when": 1794344009005,
       "tag": "0049_canonical_resource_watermarks",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794344009006,
+      "tag": "0050_license_identity_contract",
+      "breakpoints": true
     }
   ]
 }
