@@ -1,8 +1,12 @@
-import { and, eq, or, sql } from 'drizzle-orm';
+import { eq, or, sql } from 'drizzle-orm';
 
 import type { DbTransaction } from '@/lib/types';
 
-import { bible_provider_resources, bibles, license_classifications } from '@/db/schema';
+import {
+  canonicalResources as bible_provider_resources,
+  canonicalBibles as bibles,
+} from '@/db/canonical-schema';
+import { license_classifications } from '@/db/schema';
 import { hashCanonicalJson } from '@/lib/llm/canonical-json';
 
 import type { LicenseArtifact } from '../license-artifact.schemas';
@@ -54,13 +58,7 @@ export async function loadClassificationSnapshot(
         ttsLicenseStatus: bible_provider_resources.ttsLicenseStatus,
       })
       .from(bible_provider_resources)
-      .innerJoin(
-        bibles,
-        and(
-          sql`${bibles.provider}::text = ${bible_provider_resources.provider}::text`,
-          eq(bibles.externalId, bible_provider_resources.externalId)
-        )
-      ),
+      .innerJoin(bibles, eq(bibles.textResourceId, bible_provider_resources.id)),
   ]);
   const logger = logging ?? (await import('@/lib/logger')).logger;
   const examples = indexLicenseNoticeExamples(catalogLicenseNotices(resources));
