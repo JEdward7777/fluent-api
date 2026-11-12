@@ -7,6 +7,27 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
+it('retains the unified Assistant artifact definition in every licensing snapshot', async () => {
+  const metadataFolder = fileURLToPath(new URL('./migrations/meta/', import.meta.url));
+  const journal = JSON.parse(await readFile(join(metadataFolder, '_journal.json'), 'utf8')) as {
+    entries: { idx: number }[];
+  };
+  const readTables = async (index: number) => {
+    const filename = `${String(index).padStart(4, '0')}_snapshot.json`;
+    return (JSON.parse(await readFile(join(metadataFolder, filename), 'utf8')) as {
+      tables: Record<string, unknown>;
+    }).tables;
+  };
+  const baseline = await readTables(42);
+  expect(baseline['public.assistant_artifacts']).toBeDefined();
+  for (const { idx } of journal.entries.slice(43)) {
+    const tables = await readTables(idx);
+    expect(tables['public.assistant_artifacts']).toEqual(baseline['public.assistant_artifacts']);
+    expect(tables).not.toHaveProperty(['public.assistant_briefing_artifacts']);
+    expect(tables).not.toHaveProperty(['public.assistant_turn_artifacts']);
+  }
+});
+
 it('upgrades 0041 to the empty unified artifact table without legacy lookup', async () => {
   const database = new PGlite();
   try {
