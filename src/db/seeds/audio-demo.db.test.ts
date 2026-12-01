@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { db } from '@/db';
 import { config as localConfig } from '@/db/env-configs/local';
 import {
+  bible_provider_resources,
   bible_texts,
   bibles,
   chapter_assignments,
@@ -26,6 +27,7 @@ import { AUDIO_DEMO_SEED, seedAudioDemo } from './audio-demo';
 import { seedBsbBibleTexts } from './bible-texts-bsb';
 import { seedBibles } from './bibles';
 import { findSpecProjectManager } from './demo';
+import { BSB_BIBLE } from './reference-bibles';
 
 const localUser = (() => {
   const user = findSpecProjectManager(localConfig.demoSpec);
@@ -203,9 +205,19 @@ describe('seeded BSB audio fixture (real database and authentication)', () => {
       await seedAudioDemo('local', localConfig.orgName, localUser.email);
       const after = await fixture();
       expect(after.bible).toMatchObject({
-        externalId: 'bba9f40183526463-01',
+        id: bible.id,
+        textResourceId: bible.textResourceId,
         audioResourceId: bible.audioResourceId,
       });
+      const [textResource] = await db
+        .select({
+          provider: bible_provider_resources.provider,
+          externalId: bible_provider_resources.externalId,
+        })
+        .from(bibles)
+        .innerJoin(bible_provider_resources, eq(bibles.textResourceId, bible_provider_resources.id))
+        .where(eq(bibles.id, after.bible.id));
+      expect(textResource).toEqual({ provider: 'dbl', externalId: BSB_BIBLE.externalId });
       expect(after.project.id).toBe(project.id);
       expect(after.assignment).toEqual(assignment);
       expect(
