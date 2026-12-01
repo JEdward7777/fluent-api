@@ -4,6 +4,7 @@ import { expect, it } from 'vitest';
 
 import { seedBsbBibleTexts } from '@/db/seeds/bible-texts-bsb';
 import { seedBibles } from '@/db/seeds/bibles';
+import { BSB_BIBLE, IRV_BIBLE } from '@/db/seeds/reference-bibles';
 import { createLicenseDatabaseAdapter } from '@/domains/bible-provider-resources/classification/license-classifications.service';
 import {
   createBible,
@@ -33,14 +34,15 @@ export function registerCanonicalCatalogCases(sql: postgres.Sql) {
         ok: true,
         data: expect.arrayContaining([
           expect.objectContaining({
-            textBibleKey: 'dbl-bba9f40183526463-01',
+            textBibleKey: `dbl-${BSB_BIBLE.externalId}`,
             selectedRecordingKey: 'aq-1',
           }),
           expect.objectContaining({
-            name: 'IRV Gujarati',
-            textBibleKey: null,
+            name: IRV_BIBLE.name,
+            textBibleKey: `dbl-${IRV_BIBLE.externalId}`,
+            selectedRecordingKey: `dbl-${IRV_BIBLE.audioExternalId}`,
             provider: 'dbl',
-            hasAudio: false,
+            hasAudio: true,
           }),
         ]),
       });
