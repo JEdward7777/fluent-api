@@ -113,7 +113,6 @@ describe('bulk chapter assigning rollback (PGlite)', () => {
       languageId: 1,
       name: 'Test Bible',
       abbreviation: 'TST',
-      provider: 'dbl',
     });
     await database.insert(schema.projects).values({
       id: PROJECT,
