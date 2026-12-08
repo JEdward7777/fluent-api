@@ -38,12 +38,12 @@ async function installProviderResourceLicenseTrigger(client: Pick<PGlite, 'exec'
   await client.exec(
     'DROP TRIGGER IF EXISTS trg_bump_bibles_on_provider_resource_license ON bible_provider_resources'
   );
-  for (const statement of migrationStatements('0047_provider_resource_link_bridge.sql')) {
+  for (const statement of migrationStatements('0048_provider_resource_link_bridge.sql')) {
     if (/CREATE (?:OR REPLACE )?(?:FUNCTION|TRIGGER) /.test(statement)) {
       await client.exec(statement);
     }
   }
-  for (const statement of migrationStatements('0048_canonical_resource_watermarks.sql'))
+  for (const statement of migrationStatements('0049_canonical_resource_watermarks.sql'))
     await client.exec(statement);
 }
 
@@ -68,7 +68,7 @@ export async function createTestSchema(
   await seedCatalogueWatermarkSingleton(client);
 
   if ('bible_provider_resources' in tables) {
-    const bridge = migrationStatements('0045_license_notice_bridge_and_watermarks.sql').filter(
+    const bridge = migrationStatements('0046_license_notice_bridge_and_watermarks.sql').filter(
       (statement) =>
         statement.includes('CREATE OR REPLACE FUNCTION bridge_recording_license_notice()') ||
         statement.includes('CREATE TRIGGER trg_bridge_recording_license_notice')
