@@ -154,7 +154,7 @@ describe('guarded briefing integrity integration', () => {
     ).toBe(true);
     expect(assistantRouteMocks.findCompletedArtifact).toHaveBeenCalledTimes(lookups);
   });
-  it('rejects old receipts across text link, replacement and unlink while accepting fresh delivery', async () => {
+  it('keeps stale receipts private across text link, replacement and unlink while sharing fresh delivery', async () => {
     const versions: PassageContext['integritySource'][] = [
       passage.integritySource,
       {
@@ -166,6 +166,10 @@ describe('guarded briefing integrity integration', () => {
       { ...passage.integritySource!, textResourceId: 102, provider: 'dbl', externalId: 'shared' },
       passage.integritySource,
     ];
+    const compatibility = {
+      cacheEpoch: config.cacheEpoch,
+      maxOutputBytes: config.budgets.maxOutputBytes,
+    };
     let prior: Awaited<ReturnType<typeof delivery>> | null = null;
     for (const integritySource of versions) {
       const currentPassage = { ...passage, integritySource };
@@ -178,13 +182,17 @@ describe('guarded briefing integrity integration', () => {
         resourceLanguage: 'en',
         groundingInstruction: config.languages.en.grounding.en.instruction,
       })!;
-      const events = await delivery(true);
+      const events = await delivery();
       const receipts = new receiptModule.TurnReceipts(key, 17, currentContext);
-      expect(verifyTurnTranscript(receipts, currentContext, continuation(events), 5).ok).toBe(true);
+      expect(
+        verifyTurnTranscript(receipts, currentContext, continuation(events), 5, compatibility)
+      ).toMatchObject({ ok: true, shareable: true });
       if (prior) {
-        expect(verifyTurnTranscript(receipts, currentContext, continuation(prior), 5)).toEqual({
-          ok: false,
-          code: 'context_changed',
+        expect(
+          verifyTurnTranscript(receipts, currentContext, continuation(prior), 5, compatibility)
+        ).toMatchObject({
+          ok: true,
+          shareable: false,
         });
       }
       prior = events;
