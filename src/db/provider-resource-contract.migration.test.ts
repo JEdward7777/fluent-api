@@ -15,7 +15,7 @@ beforeEach(async () => {
   client = new PGlite();
   await createResourceLinkLegacyFixture(client);
   await expandResourceLinks(client);
-  for (const statement of migrationStatements('0048_canonical_resource_watermarks.sql'))
+  for (const statement of migrationStatements('0049_canonical_resource_watermarks.sql'))
     await client.exec(statement);
   for (const provider of ['dbl', 'aquifer', 'youversion']) {
     await client.query(
@@ -141,7 +141,7 @@ describe('actual release-3 catalog contract migration', () => {
     const before = await ownedRows();
     await expect(
       client.transaction(async (tx) => {
-        for (const statement of migrationStatements('0049_license_identity_contract.sql'))
+        for (const statement of migrationStatements('0050_license_identity_contract.sql'))
           await tx.exec(statement);
         throw new Error('migration failure');
       })

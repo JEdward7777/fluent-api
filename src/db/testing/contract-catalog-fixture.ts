@@ -10,7 +10,7 @@ export async function contractCatalogFixture(
     transaction?: (work: (tx: MigrationExecutor) => Promise<unknown>) => Promise<unknown>;
   }
 ) {
-  const sql = migrationStatements('0049_license_identity_contract.sql').join('\n');
+  const sql = migrationStatements('0050_license_identity_contract.sql').join('\n');
   if (client.transaction) await client.transaction((tx) => tx.exec(sql));
   else await client.exec(sql);
 }
