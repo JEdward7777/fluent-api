@@ -115,7 +115,7 @@ describe('canonical Assistant passage resolution', () => {
             await readFile(join(migrationsFolder, 'meta', '_journal.json'), 'utf8')
           ) as { entries: { tag: string }[] };
           const expandedJournal = { ...journal, entries: journal.entries.slice(0, -1) };
-          expect(journal.entries.at(-1)?.tag).toBe('0049_license_identity_contract');
+          expect(journal.entries.at(-1)?.tag).toBe('0051_license_identity_contract');
           await mkdir(join(temporaryMigrations, 'meta'));
           await writeFile(
             join(temporaryMigrations, 'meta', '_journal.json'),
