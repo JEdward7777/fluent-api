@@ -168,10 +168,10 @@ describe.skipIf(!connectionString)('catalogue watermark commit ordering (Postgre
     for (const statement of migrationStatements('0038_catalogue_watermark_allocator.sql')) {
       await sql.unsafe(statement);
     }
-    for (const statement of migrationStatements('0042_provider_aware_legacy_bibles.sql')) {
+    for (const statement of migrationStatements('0043_provider_aware_legacy_bibles.sql')) {
       await sql.unsafe(statement);
     }
-    for (const statement of migrationStatements('0043_provider_identity_license_watermarks.sql')) {
+    for (const statement of migrationStatements('0044_provider_identity_license_watermarks.sql')) {
       await sql.unsafe(statement);
     }
     for (const statement of migrationStatements(
@@ -212,9 +212,9 @@ describe.skipIf(!connectionString)('catalogue watermark commit ordering (Postgre
       await sql`SELECT id,name,abbreviation,provider,external_id,has_audio,updated_at FROM bibles ORDER BY id`;
     await sql.begin(async (tx) => {
       for (const name of [
-        '0046_provider_resource_link_expand.sql',
-        '0047_provider_resource_link_bridge.sql',
-        '0048_canonical_resource_watermarks.sql',
+        '0047_provider_resource_link_expand.sql',
+        '0048_provider_resource_link_bridge.sql',
+        '0049_canonical_resource_watermarks.sql',
       ]) {
         for (const statement of migrationStatements(name)) await tx.unsafe(statement);
       }

@@ -14,9 +14,11 @@ it('retains the unified Assistant artifact definition in every licensing snapsho
   };
   const readTables = async (index: number) => {
     const filename = `${String(index).padStart(4, '0')}_snapshot.json`;
-    return (JSON.parse(await readFile(join(metadataFolder, filename), 'utf8')) as {
-      tables: Record<string, unknown>;
-    }).tables;
+    return (
+      JSON.parse(await readFile(join(metadataFolder, filename), 'utf8')) as {
+        tables: Record<string, unknown>;
+      }
+    ).tables;
   };
   const baseline = await readTables(42);
   expect(baseline['public.assistant_artifacts']).toBeDefined();
