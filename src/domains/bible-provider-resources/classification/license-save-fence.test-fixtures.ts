@@ -246,8 +246,13 @@ export async function exerciseBothDrift(
             await Promise.race([locked.promise, blocker]);
           }
           if (drift === 'catalog') {
-            await independent`INSERT INTO bibles (id, provider, external_id, name) VALUES (800, 'dbl', '5c-fixture', 'Fixture')`;
-            await independent`INSERT INTO bible_provider_resources (provider, external_id, text_license_notice) VALUES ('dbl', '5c-fixture', 'Changed catalog')`;
+            await independent`
+              INSERT INTO bible_provider_resources (id, provider, external_id, text_license_notice)
+              VALUES (800, 'dbl', '5c-fixture', 'Changed catalog')
+            `;
+            await independent`
+              INSERT INTO bibles (id, text_resource_id, name) VALUES (800, 800, 'Fixture')
+            `;
           }
           if (drift === 'policy') await concurrent.apply(f.artifact, false);
           return writer.apply(
@@ -343,8 +348,8 @@ export async function exerciseBothDrift(
   } finally {
     release.resolve();
     await blocker;
-    await independent`DELETE FROM bible_provider_resources WHERE external_id = '5c-fixture'`;
-    await independent`DELETE FROM bibles WHERE external_id = '5c-fixture'`;
+    await independent`DELETE FROM bibles WHERE id = 800`;
+    await independent`DELETE FROM bible_provider_resources WHERE id = 800`;
     await Promise.all([independent.end(), concurrent.close?.(), workflow.close(), f.cleanup()]);
   }
 }
