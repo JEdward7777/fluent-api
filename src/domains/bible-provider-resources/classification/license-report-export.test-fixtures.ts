@@ -22,8 +22,14 @@ async function exerciseSavedReportResourceDrift(
     await sourceDb.apply(f.artifact, true);
     await withEmptyLicenseTarget(endpoints[1], async (target, external) => {
       const id = crypto.randomUUID();
-      await external`INSERT INTO bibles VALUES (7, 'dbl', ${id}, 'Report Bible', 'RPT')`;
-      await external`INSERT INTO bible_provider_resources VALUES ('dbl', ${id}, 'Original notice','allowed')`;
+      const [resource] = await external<{ id: number }[]>`
+        INSERT INTO bible_provider_resources (id, provider, external_id, text_license_notice, tts_license_status)
+        VALUES (7, 'dbl', ${id}, 'Original notice', 'allowed') RETURNING id
+      `;
+      await external`
+        INSERT INTO bibles (id, text_resource_id, name, abbreviation)
+        VALUES (7, ${resource.id}, 'Report Bible', 'RPT')
+      `;
       const workflow = new LicenseWorkflow(
         { ...f.options, source, destination: source === 'json' ? 'database' : 'both' },
         { apiKey: '', database: async () => sourceDb, destinationDatabase: async () => target }
@@ -59,7 +65,10 @@ async function exerciseSavedReportResourceDrift(
           await external`UPDATE bible_provider_resources SET tts_license_status='unknown' WHERE external_id=${id}`;
         else if (drift === 'notice')
           await external`UPDATE bible_provider_resources SET text_license_notice='Changed target notice' WHERE external_id=${id}`;
-        else await external`DELETE FROM bible_provider_resources WHERE external_id=${id}`;
+        else {
+          await external`DELETE FROM bibles WHERE text_resource_id = ${resource.id}`;
+          await external`DELETE FROM bible_provider_resources WHERE id = ${resource.id}`;
+        }
         await expect(exportTo('stale.md')).rejects.toThrow('destination changed');
         expect(await policy()).toEqual(before);
         await expect(readFile(join(f.dir, 'stale.md'))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -71,6 +80,8 @@ async function exerciseSavedReportResourceDrift(
         await exportTo('fresh.md');
       } finally {
         await workflow.close();
+        await external`DELETE FROM bibles WHERE text_resource_id = ${resource.id}`;
+        await external`DELETE FROM bible_provider_resources WHERE id = ${resource.id}`;
       }
     });
   } finally {

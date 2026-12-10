@@ -76,8 +76,14 @@ describe.runIf(process.env.LICENSE_IDENTITY_POSTGRES_TEST === '1')(
           }
           await admin.unsafe(statements.join('\n'));
           await admin.unsafe(`
-          CREATE TABLE bibles (id int, provider text, external_id text, name text, abbreviation text);
-          CREATE TABLE bible_provider_resources (provider text, external_id text, text_license_notice text, tts_license_status text);
+          CREATE TABLE bible_provider_resources (
+            id integer PRIMARY KEY, provider text NOT NULL, external_id text NOT NULL,
+            text_license_notice text, tts_license_status text, UNIQUE (provider, external_id)
+          );
+          CREATE TABLE bibles (
+            id integer PRIMARY KEY, name text, abbreviation text,
+            text_resource_id integer REFERENCES bible_provider_resources(id) ON DELETE RESTRICT
+          );
           CREATE ROLE api_user LOGIN;
           CREATE ROLE alias_user LOGIN;
           GRANT USAGE ON SCHEMA public TO api_user, alias_user;
