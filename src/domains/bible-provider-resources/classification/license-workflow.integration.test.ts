@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { canonicalResources } from '@/db/canonical-schema';
 import * as schema from '@/db/schema';
 import { createTestSchema } from '@/db/testing/create-catalogue-schema';
 import { persistDblBibleCatalog } from '@/domains/bibles/sync/dbl-bible-sync';
@@ -248,7 +249,7 @@ describe('classification authority and following ordinary sync journey', () => {
   });
   it('loads only corresponding text catalog resources, retaining null text notices but excluding recording-only rows', async () => {
     await persistDblBibleCatalog(catalog, 'allowed');
-    await database.insert(schema.bible_provider_resources).values({
+    await database.insert(canonicalResources).values({
       provider: 'dbl',
       externalId: 'recording-only',
       licenseNotice: 'Recording attribution',
