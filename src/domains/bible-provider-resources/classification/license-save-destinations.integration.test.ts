@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { canonicalBibles, canonicalResources } from '@/db/canonical-schema';
 import * as schema from '@/db/schema';
 import { createTestSchema } from '@/db/testing/create-catalogue-schema';
 
@@ -176,16 +177,16 @@ describe('pGlite license persistence', () => {
     await database
       .insert(schema.languages)
       .values({ id: 1, langName: 'English', langCodeIso6393: 'eng' });
-    await database.insert(schema.bibles).values({
+    const [resource] = await database
+      .insert(canonicalResources)
+      .values({ provider: 'dbl', externalId, textLicenseNotice: original.exampleNotice })
+      .returning({ id: canonicalResources.id });
+    await database.insert(canonicalBibles).values({
       languageId: 1,
-      provider: 'dbl',
-      externalId,
+      textResourceId: resource.id,
       name: 'Test Bible',
       abbreviation: 'TB',
     });
-    await database
-      .insert(schema.bible_provider_resources)
-      .values({ provider: 'dbl', externalId, textLicenseNotice: original.exampleNotice });
     const candidate = recordHumanLicenseDecision(
       base,
       original.normalizedText,

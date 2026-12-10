@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { canonicalBibles, canonicalResources } from '@/db/canonical-schema';
 import * as schema from '@/db/schema';
 import { createTestSchema } from '@/db/testing/create-catalogue-schema';
 
@@ -277,16 +278,16 @@ it('exports exact raw notices and retains a column-only key without a witness th
       .values({ id: 27, langName: 'English', langCodeIso6393: 'eng' });
     for (const [index, notice] of raw.entries()) {
       const externalId = `raw-notice-${index}`;
-      await database.insert(schema.bibles).values({
+      const [resource] = await database
+        .insert(canonicalResources)
+        .values({ provider: 'dbl', externalId, textLicenseNotice: notice })
+        .returning({ id: canonicalResources.id });
+      await database.insert(canonicalBibles).values({
         languageId: 27,
-        provider: 'dbl',
-        externalId,
+        textResourceId: resource.id,
         name: externalId,
         abbreviation: `R${index}`,
       });
-      await database
-        .insert(schema.bible_provider_resources)
-        .values({ provider: 'dbl', externalId, textLicenseNotice: notice });
     }
     await database.insert(schema.license_classifications).values(
       [...keys, noExample].map((normalizedText) => ({

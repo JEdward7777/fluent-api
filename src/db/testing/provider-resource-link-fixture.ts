@@ -36,15 +36,25 @@ export async function createResourceLinkLegacyFixture(client: PGlite) {
   await client.exec(
     'ALTER TABLE bibles ALTER COLUMN updated_at SET DEFAULT next_catalogue_watermark()'
   );
-  for (const statement of migrationStatements('0046_license_notice_bridge_and_watermarks.sql'))
-    await client.exec(statement);
+  for (const name of [
+    '0046_license_notice_bridge_and_watermarks.sql',
+    '0047_license_review_state.sql',
+  ]) {
+    for (const statement of migrationStatements(name)) await client.exec(statement);
+  }
+  await client.exec(`
+    UPDATE license_classifications
+    SET review_state = 'human_reviewed', reviewed_by = 'Fixture reviewer',
+        decision_at = '2026-10-01T12:00:00Z', human_reviewed_at = '2026-10-01T12:00:00Z'
+    WHERE normalized_text = 'retained'
+  `);
 }
 
 export async function expandResourceLinks(client: PGlite) {
   await client.transaction(async (tx) => {
     for (const name of [
-      '0047_provider_resource_link_expand.sql',
-      '0048_provider_resource_link_bridge.sql',
+      '0048_provider_resource_link_expand.sql',
+      '0049_provider_resource_link_bridge.sql',
     ]) {
       for (const statement of migrationStatements(name)) await tx.exec(statement);
     }
