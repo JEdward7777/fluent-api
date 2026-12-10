@@ -176,7 +176,7 @@ describe('superAdmin provider-aware Bible writes', () => {
   );
 
   it.each(['POST', 'PATCH'])(
-    '%s rejects missing or invalid provider before service execution',
+    '%s rejects legacy external identity payloads before service execution',
     async (method) => {
       for (const identity of [{ externalId: '1' }, { provider: 'other', externalId: '1' }]) {
         const result = await server.request(method === 'POST' ? '/bibles' : '/bibles/1', {
