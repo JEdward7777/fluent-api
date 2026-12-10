@@ -15,7 +15,7 @@ beforeEach(async () => {
   client = new PGlite();
   await createResourceLinkLegacyFixture(client);
   await expandResourceLinks(client);
-  for (const statement of migrationStatements('0048_canonical_resource_watermarks.sql'))
+  for (const statement of migrationStatements('0050_canonical_resource_watermarks.sql'))
     await client.exec(statement);
   for (const provider of ['dbl', 'aquifer', 'youversion']) {
     await client.query(
@@ -41,13 +41,48 @@ const ownedRows = async () => ({
   resources: await query(
     'SELECT id,provider,external_id,tts_license_status,recording_license_notice,text_license_notice,display_name,has_audio,extension FROM bible_provider_resources ORDER BY id'
   ),
-  classifications: await query('SELECT * FROM license_classifications'),
+  classifications: await query('SELECT * FROM license_classifications ORDER BY normalized_text'),
   revision: await revision(),
+});
+
+const catalogDdl = async () => ({
+  columns: await query(`SELECT table_name, column_name, udt_name, is_nullable, column_default
+    FROM information_schema.columns WHERE table_schema='public'
+      AND table_name IN ('bibles', 'bible_provider_resources', 'license_classifications')
+    ORDER BY table_name, ordinal_position`),
+  enums: await query(`SELECT typname, enumlabel FROM pg_type JOIN pg_enum ON pg_type.oid=enumtypid
+    WHERE typname IN ('bible_provider', 'license_review_state') ORDER BY typname, enumsortorder`),
+  indexes: await query(`SELECT indexdef FROM pg_indexes WHERE schemaname='public'
+    AND tablename IN ('bibles', 'bible_provider_resources', 'license_classifications')
+    ORDER BY indexname`),
+  triggers: await query(`SELECT pg_get_triggerdef(oid) AS definition FROM pg_trigger
+    WHERE NOT tgisinternal AND tgrelid IN ('bibles'::regclass, 'bible_provider_resources'::regclass)
+    ORDER BY tgname`),
+  functions: await query(`SELECT pg_get_functiondef(oid) AS definition FROM pg_proc
+    WHERE proname IN ('bridge_bible_text_resource', 'bridge_legacy_bible_audio',
+      'bridge_recording_license_notice', 'lock_catalog_bridge_writer',
+      'bump_linked_bibles_on_provider_resource_license', 'lock_canonical_catalog_writer')
+    ORDER BY proname`),
 });
 
 describe('actual release-3 catalog contract migration', () => {
   it('preserves every canonical fact, NULL link, unowned metadata, policy and watermark while removing the complete compatibility inventory', async () => {
     const before = await ownedRows();
+    expect(before.classifications).toEqual([
+      {
+        normalized_text: 'retained',
+        status: 'forbidden',
+        rationale: { humanNote: 'Retained review', evidenceRefs: ['catalog:fixture'] },
+        classified_by: 'fixture-import',
+        reviewed_at: new Date('2026-09-30T12:00:00Z'),
+        review_state: 'human_reviewed',
+        decision_at: new Date('2026-10-01T12:00:00Z'),
+        reviewed_by: 'Fixture reviewer',
+        human_reviewed_at: new Date('2026-10-01T12:00:00Z'),
+        created_at: new Date('2026-09-29T12:00:00Z'),
+        updated_at: new Date('2026-10-01T12:00:00Z'),
+      },
+    ]);
     await contractCatalogFixture(client);
     expect(await ownedRows()).toEqual(before);
     const columns =
@@ -139,6 +174,7 @@ describe('actual release-3 catalog contract migration', () => {
 
   it('rolls back the entire DDL contract, then supports a clean successful migration', async () => {
     const before = await ownedRows();
+    const ddl = await catalogDdl();
     await expect(
       client.transaction(async (tx) => {
         for (const statement of migrationStatements('0051_license_identity_contract.sql'))
@@ -146,6 +182,7 @@ describe('actual release-3 catalog contract migration', () => {
         throw new Error('migration failure');
       })
     ).rejects.toThrow('migration failure');
+    expect(await catalogDdl()).toEqual(ddl);
     expect(await ownedRows()).toEqual(before);
     expect(
       await query("SELECT proname FROM pg_proc WHERE proname='lock_catalog_bridge_writer'")

@@ -25,9 +25,10 @@ export async function createResourceLinkLegacyFixture(client: PGlite) {
       created_at timestamp DEFAULT now(), updated_at timestamp
     );
     CREATE UNIQUE INDEX idx_bibles_provider_external_id ON bibles(provider,external_id) WHERE external_id IS NOT NULL;
-    CREATE TABLE license_classifications (normalized_text text PRIMARY KEY, status tts_license_status, rationale jsonb);
-    INSERT INTO license_classifications VALUES ('retained','unknown','{"humanNote":"Retained review"}');
   `);
+  // The fixture already has the notice columns, so use only the table creation.
+  const [createClassifications] = migrationStatements('0045_license_facts_expand.sql');
+  await client.exec(createClassifications);
   const allocator = migrationStatements('0038_catalogue_watermark_allocator.sql').find(
     (statement) => statement.includes('CREATE FUNCTION next_catalogue_watermark()')
   );
@@ -43,10 +44,16 @@ export async function createResourceLinkLegacyFixture(client: PGlite) {
     for (const statement of migrationStatements(name)) await client.exec(statement);
   }
   await client.exec(`
-    UPDATE license_classifications
-    SET review_state = 'human_reviewed', reviewed_by = 'Fixture reviewer',
-        decision_at = '2026-10-01T12:00:00Z', human_reviewed_at = '2026-10-01T12:00:00Z'
-    WHERE normalized_text = 'retained'
+    INSERT INTO license_classifications (
+      normalized_text, status, rationale, classified_by, reviewed_at, review_state,
+      decision_at, reviewed_by, human_reviewed_at, created_at, updated_at
+    ) VALUES (
+      'retained', 'forbidden',
+      '{"humanNote":"Retained review","evidenceRefs":["catalog:fixture"]}',
+      'fixture-import', '2026-09-30T12:00:00Z', 'human_reviewed',
+      '2026-10-01T12:00:00Z', 'Fixture reviewer', '2026-10-01T12:00:00Z',
+      '2026-09-29T12:00:00Z', '2026-10-01T12:00:00Z'
+    )
   `);
 }
 
