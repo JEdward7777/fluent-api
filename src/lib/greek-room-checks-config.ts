@@ -5,10 +5,10 @@ import env from '@/env';
 import { buildFeatures } from './features';
 import {
   CheckScopeSchema,
+  ChecksCatalog,
   CheckSelectorSchema,
   CheckSeveritySchema,
   RepeatedWordsSelector,
-  scopeForCheck,
 } from './greek-room-checks';
 
 export const ChecksConfigSchema = z.object({
@@ -32,8 +32,7 @@ export function buildChecksConfig(config = env): z.infer<typeof ChecksConfigSche
   return {
     checks: CheckSelectorSchema.options.map((selector) => ({
       selector,
-      scope: scopeForCheck(selector),
-      available: true,
+      ...ChecksCatalog[selector],
     })),
     defaults: {
       passage:

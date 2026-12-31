@@ -19,17 +19,36 @@ export const CheckScopeSchema = z.enum(['passage', 'corpus']);
 type CheckScope = z.infer<typeof CheckScopeSchema>;
 type CheckSelector = z.infer<typeof CheckSelectorSchema>;
 
-export function scopeForCheck(selector: CheckSelector): CheckScope {
-  return selector === RareCharacterSelector ? 'corpus' : 'passage';
+interface CheckAvailability {
+  scope: CheckScope;
+  available: boolean;
 }
+
+const passageCheck = { scope: 'passage', available: true } as const;
+
+export const ChecksCatalog: Record<CheckSelector, CheckAvailability> = {
+  [RepeatedWordsSelector]: passageCheck,
+  'GreekRoom:Wildebeest:encoding': passageCheck,
+  'GreekRoom:Wildebeest:character:suspicious': passageCheck,
+  'GreekRoom:Wildebeest:script': passageCheck,
+  'GreekRoom:Wildebeest:punctuation:space': passageCheck,
+  'GreekRoom:Wildebeest:punctuation:unexpected': passageCheck,
+  'GreekRoom:Wildebeest:punctuation:cluster': passageCheck,
+  'GreekRoom:Wildebeest:punctuation:unpaired-delimiter': passageCheck,
+  [RareCharacterSelector]: { scope: 'corpus', available: true },
+};
 
 export function checkListSchema(scope: CheckScope) {
   return z
     .array(CheckSelectorSchema)
     .refine((checks) => new Set(checks).size === checks.length, 'Check selectors must be unique')
     .refine(
-      (checks) => checks.every((selector) => scopeForCheck(selector) === scope),
+      (checks) => checks.every((selector) => ChecksCatalog[selector].scope === scope),
       `Check selectors must match ${scope} scope`
+    )
+    .refine(
+      (checks) => checks.every((selector) => ChecksCatalog[selector].available),
+      'Selected checks must be available'
     );
 }
 
