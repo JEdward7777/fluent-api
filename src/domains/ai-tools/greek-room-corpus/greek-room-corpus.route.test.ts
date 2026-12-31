@@ -73,7 +73,7 @@ describe('POST /ai/tools/greek-room/corpus', () => {
       ok({
         published: null,
         preview: null,
-        automatic: { pending: false, due_at: null },
+        automatic: { pending: false, due_at: null, server_now: '2026-12-31T21:00:00Z' },
       })
     );
   });

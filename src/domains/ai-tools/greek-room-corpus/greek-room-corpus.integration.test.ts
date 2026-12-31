@@ -110,6 +110,17 @@ afterEach(() => {
 });
 afterAll(() => client.close());
 
+function withAnyServerClock(result: Awaited<ReturnType<typeof handleCorpus>>) {
+  if (!result.ok) return result;
+  return {
+    ...result,
+    data: {
+      ...result.data,
+      automatic: { ...result.data.automatic, server_now: expect.any(String) },
+    },
+  };
+}
+
 describe('project corpus snapshot', () => {
   it('uses exact saved text from all project units, while returning only the authorized chapter', async () => {
     const scan = await run('automatic');
@@ -120,7 +131,14 @@ describe('project corpus snapshot', () => {
       { snt_id: '8:501', text: 'other unit' },
       { snt_id: '7:502', text: 'clean' },
     ]);
-    expect(scan.data.automatic).toEqual({ pending: false, due_at: null });
+    expect(scan.data.automatic).toEqual({
+      pending: false,
+      due_at: null,
+      server_now: expect.any(String),
+    });
+    expect(Date.parse(scan.data.automatic.server_now)).toBeGreaterThanOrEqual(
+      Date.parse(scan.data.published!.completed_at)
+    );
     expect(scan.data.published?.verses).toEqual([
       { verse_number: 1, text_hash: hash(exact) },
       { verse_number: 2, text_hash: hash('clean') },
@@ -128,7 +146,7 @@ describe('project corpus snapshot', () => {
     expect(scan.data.published?.findings).toMatchObject([
       { verse_number: 1, checked_text: exact, finding: { metadata: { source: 'retained' } } },
     ]);
-    expect(await run('automatic')).toEqual(scan);
+    expect(await run('automatic')).toEqual(withAnyServerClock(scan));
     expect(upstream).toHaveBeenCalledTimes(1);
     const otherUnit = await run('read', 78, 8);
     expect(otherUnit).toMatchObject({
@@ -166,7 +184,7 @@ describe('project corpus snapshot', () => {
       });
     });
     await expect(run('manual')).resolves.toMatchObject({ ok: false, error: { status: 502 } });
-    await expect(run('read')).resolves.toEqual(pending);
+    await expect(run('read')).resolves.toEqual(withAnyServerClock(pending));
 
     await client.exec('DELETE FROM translated_verses WHERE project_unit_id IN (7, 8)');
     const insufficient = await run('manual');
@@ -209,7 +227,7 @@ describe('project corpus snapshot', () => {
 
       const published = await run('manual');
       expect(published).toMatchObject({ data: { [mode]: { insufficient_text: false } } });
-      await expect(manualRetry()).resolves.toEqual(published);
+      await expect(manualRetry()).resolves.toEqual(withAnyServerClock(published));
       expect(upstream).toHaveBeenCalledTimes(2);
 
       await client.exec(

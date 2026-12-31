@@ -104,7 +104,11 @@ export async function handleCorpus(
     return {
       published: toChapter(published),
       preview: toChapter(preview),
-      automatic: { pending, due_at: pending ? dueAt.toISOString() : null },
+      automatic: {
+        pending,
+        due_at: pending ? dueAt.toISOString() : null,
+        server_now: new Date().toISOString(),
+      },
     };
   }
 
@@ -129,7 +133,10 @@ export async function handleCorpus(
   const result = await repo.withProjectScan(project.id, async (tx): Promise<CorpusResult> => {
     if (request.action === 'automatic') {
       const status = await readStatus(tx);
-      if (!status.automatic.due_at || Date.parse(status.automatic.due_at) > Date.now()) {
+      if (
+        !status.automatic.due_at ||
+        Date.parse(status.automatic.due_at) > Date.parse(status.automatic.server_now)
+      ) {
         return ok(status);
       }
     }
