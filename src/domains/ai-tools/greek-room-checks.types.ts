@@ -1,3 +1,5 @@
+import type { JSONValue } from 'hono/utils/types';
+
 import { z } from '@hono/zod-openapi';
 
 import { MAX_POSTGRES_INT } from '@/lib/constants';
@@ -65,16 +67,18 @@ const checkFindingSchema = z
     span: spanSchema.min(1),
     severity: CheckSeveritySchema,
     action_menu: z.array(
-      z.object({ substitute: z.string(), confidence: CheckSeveritySchema }).passthrough()
+      z
+        .object({ substitute: z.string(), confidence: CheckSeveritySchema })
+        .catchall(z.custom<JSONValue>())
     ),
     scripts: z.array(nonempty).nullish(),
     minority_script: nonempty.nullish(),
     minority_script_span: spanSchema.nullish(),
     repeated_word: nonempty.nullish(),
     legitimate: z.boolean().nullish(),
-    metadata: z.record(z.unknown()),
+    metadata: z.record(z.custom<JSONValue>()),
   })
-  .passthrough();
+  .catchall(z.custom<JSONValue>());
 
 export const GreekRoomChecksResultSchema = z
   .object({
@@ -89,7 +93,7 @@ export const GreekRoomChecksResultSchema = z
           code: z.enum(['provider_failed', 'invalid_provider_response']),
           message: z.string(),
         })
-        .passthrough()
+        .catchall(z.custom<JSONValue>())
     ),
     version: z
       .object({
@@ -97,10 +101,10 @@ export const GreekRoomChecksResultSchema = z
         greek_room_format: z.literal('0.0.4'),
         greek_room_wildebeest: nonempty.nullish(),
       })
-      .passthrough(),
+      .catchall(z.custom<JSONValue>()),
     insufficient_text: z.boolean(),
   })
-  .passthrough();
+  .catchall(z.custom<JSONValue>());
 
 const checksEnvelopeSchema = z
   .object({
@@ -109,7 +113,7 @@ const checksEnvelopeSchema = z
     created_at: z.string().datetime({ offset: true }),
     completed_at: z.string().datetime({ offset: true }),
   })
-  .passthrough();
+  .catchall(z.custom<JSONValue>());
 
 export const GreekRoomChecksResponseSchema = z.discriminatedUnion('status', [
   checksEnvelopeSchema.extend({
@@ -124,9 +128,9 @@ export const GreekRoomChecksResponseSchema = z.discriminatedUnion('status', [
       .object({
         code: z.string(),
         message: z.string(),
-        details: z.record(z.unknown()).nullish(),
+        details: z.record(z.custom<JSONValue>()).nullish(),
       })
-      .passthrough(),
+      .catchall(z.custom<JSONValue>()),
   }),
 ]);
 

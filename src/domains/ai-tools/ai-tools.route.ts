@@ -1,7 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { jsonContent } from 'stoker/openapi/helpers';
-import { createMessageObjectSchema } from 'stoker/openapi/schemas';
+import { createErrorSchema, createMessageObjectSchema } from 'stoker/openapi/schemas';
 
 import { PERMISSIONS } from '@/lib/permissions';
 import { getHttpStatus } from '@/lib/types';
@@ -130,7 +130,10 @@ const passageChecksRoute = createRoute({
   responses: {
     [HttpStatusCodes.OK]: jsonContent(GreekRoomChecksResponseSchema, 'Completed inline check job'),
     [HttpStatusCodes.BAD_REQUEST]: jsonContent(
-      createMessageObjectSchema('Bad Request'),
+      z.union([
+        createMessageObjectSchema('Bad Request'),
+        createErrorSchema(PassageChecksRequestSchema),
+      ]),
       'Invalid passage'
     ),
     [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
