@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import env from '@/env';
 import { buildFeatures, featuresSchema } from '@/lib/features';
+import { buildChecksConfig, ChecksConfigSchema } from '@/lib/greek-room-checks-config';
 import { authenticateUser } from '@/middlewares/role-auth';
 import { server } from '@/server/server';
 
@@ -47,6 +48,32 @@ const configFeaturesRoute = createRoute({
 
 server.openapi(configFeaturesRoute, (c) => {
   return c.json({ features: buildFeatures(env) }, HttpStatusCodes.OK);
+});
+
+const checksConfigRoute = createRoute({
+  tags: ['Config'],
+  method: 'get',
+  path: '/config/checks',
+  middleware: [authenticateUser] as const,
+  responses: {
+    [HttpStatusCodes.OK]: jsonContent(
+      ChecksConfigSchema,
+      'Individual checks, availability and deployment defaults by scope'
+    ),
+    [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
+      createMessageObjectSchema('Unauthorized'),
+      'Authentication required'
+    ),
+    [HttpStatusCodes.FORBIDDEN]: jsonContent(
+      createMessageObjectSchema('Forbidden'),
+      'Inactive user'
+    ),
+  },
+  summary: 'Published Greek Room checks',
+});
+
+server.openapi(checksConfigRoute, (c) => {
+  return c.json(buildChecksConfig(), HttpStatusCodes.OK);
 });
 
 export default server;

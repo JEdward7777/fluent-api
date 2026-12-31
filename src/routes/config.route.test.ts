@@ -154,3 +154,36 @@ describe('GET /config/features', () => {
     expect(json.features.assistant).toBe(false);
   });
 });
+
+describe('GET /config/checks', () => {
+  it('requires a session', async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(null);
+
+    const res = await server.request('/config/checks');
+
+    expect(res.status).toBe(401);
+  });
+
+  it('publishes the selector catalog to a signed-in user without project grants', async () => {
+    authenticateAs(USER);
+
+    const res = await server.request('/config/checks');
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      checks: expect.arrayContaining([
+        {
+          selector: 'GreekRoom:Wildebeest:script',
+          scope: 'passage',
+          available: true,
+        },
+        {
+          selector: 'GreekRoom:Wildebeest:punctuation:unexpected',
+          scope: 'passage',
+          available: true,
+        },
+      ]),
+      defaults: { passage: ['GreekRoom:Owl:RepeatedWords'], corpus: [], minimumSeverity: null },
+    });
+  });
+});

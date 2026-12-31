@@ -3,6 +3,8 @@ import { config } from 'dotenv';
 import { expand } from 'dotenv-expand';
 import path from 'node:path';
 
+import { checkDefaultsEnvSchema, CheckSeveritySchema } from '@/lib/greek-room-checks';
+
 expand(
   config({
     path: path.resolve(process.cwd(), process.env.NODE_ENV === 'test' ? '.env.test' : '.env'),
@@ -143,6 +145,13 @@ const EnvBaseSchema = z.object({
   // Path prefix that fluent-ai mounts its routers under, BETWEEN the base URL and
   // the per-tool path.
   FLUENT_AI_API_PREFIX: z.string().default(''),
+
+  GREEK_ROOM_PASSAGE_DEFAULT_CHECKS: checkDefaultsEnvSchema('passage'),
+  GREEK_ROOM_CORPUS_DEFAULT_CHECKS: checkDefaultsEnvSchema('corpus'),
+  GREEK_ROOM_MINIMUM_SEVERITY: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() ? Number(value) : undefined),
+    CheckSeveritySchema.optional()
+  ),
 
   // Key used to authenticate incoming webhook callbacks from fluent-ai
   AI_INBOUND_SERVICE_KEY: z.string().min(1),
