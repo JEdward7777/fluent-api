@@ -80,7 +80,7 @@ const checkFindingSchema = z
   })
   .catchall(z.custom<JSONValue>());
 
-export const GreekRoomChecksResultSchema = z
+const GreekRoomChecksResultSchema = z
   .object({
     lang_code: z.string(),
     scope: CheckScopeSchema,
