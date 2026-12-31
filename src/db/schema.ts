@@ -276,6 +276,21 @@ export const projects = pgTable('projects', {
   lastActivityAt: timestamp('last_activity_at'),
 });
 
+export const greek_room_check_ignores = pgTable(
+  'greek_room_check_ignores',
+  {
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull().default(0),
+    rules: jsonb('rules').$type<string[]>().notNull().default([]),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.projectId] })]
+);
+
 export const project_workflow_stages = pgTable(
   'project_workflow_stages',
   {
