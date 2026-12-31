@@ -654,6 +654,26 @@ export const translated_verses = pgTable(
   ]
 );
 
+export const greek_room_corpus_results = pgTable(
+  'greek_room_corpus_results',
+  {
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    selectors: text('selectors').notNull(),
+    version: text('version').notNull(),
+    preview: boolean('preview').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    completedAt: timestamp('completed_at', { withTimezone: true }).notNull(),
+    insufficientText: boolean('insufficient_text').notNull(),
+    chapters: jsonb('chapters').notNull(),
+    providerVersion: jsonb('provider_version').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.selectors, table.version, table.preview] }),
+  ]
+);
+
 /**
  * Every object this API writes to cloud storage, so a row can always be traced
  * back to bytes that need reclaiming.
