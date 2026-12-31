@@ -1,3 +1,5 @@
+import type { DbTransaction } from '@/lib/types';
+
 import { ok } from '@/lib/types';
 
 import type { Language, LanguageResponse } from './languages.types';
@@ -22,8 +24,8 @@ export async function getAllLanguages(updatedAfter?: Date) {
   return ok(result.data.map(toLanguageResponse));
 }
 
-export async function getLanguageById(id: number) {
-  const result = await languagesRepo.getById(id);
+export async function getLanguageById(id: number, tx?: DbTransaction) {
+  const result = await languagesRepo.getById(id, tx);
   if (!result.ok) return result;
   return ok(toLanguageResponse(result.data));
 }

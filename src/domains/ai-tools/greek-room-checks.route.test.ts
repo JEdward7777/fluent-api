@@ -184,7 +184,7 @@ describe('POST /ai/tools/greek-room/checks', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(envelope);
-    expect(getLanguageById).toHaveBeenCalledWith(PROJECT.targetLanguageId);
+    expect(getLanguageById).toHaveBeenCalledWith(PROJECT.targetLanguageId, undefined);
     const [url, request] = fetchUpstream.mock.calls[0]!;
     expect(new URL(String(url)).pathname).toMatch(/\/tools\/greek-room\/checks$/);
     expect(request?.headers).toMatchObject({ 'X-API-Key': env.FLUENT_AI_KEY });

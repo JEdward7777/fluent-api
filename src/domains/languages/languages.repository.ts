@@ -1,6 +1,6 @@
 import { eq, gte, sql } from 'drizzle-orm';
 
-import type { Result } from '@/lib/types';
+import type { DbTransaction, Result } from '@/lib/types';
 
 import { db } from '@/db';
 import { languages } from '@/db/schema';
@@ -21,9 +21,12 @@ export async function getAll(updatedAfter?: Date): Promise<Result<Language[]>> {
   }
 }
 
-export async function getById(id: number): Promise<Result<Language>> {
+export async function getById(
+  id: number,
+  executor: Pick<DbTransaction, 'select'> = db
+): Promise<Result<Language>> {
   try {
-    const [language] = await db.select().from(languages).where(eq(languages.id, id)).limit(1);
+    const [language] = await executor.select().from(languages).where(eq(languages.id, id)).limit(1);
 
     if (!language) return err(ErrorCode.LANGUAGE_NOT_FOUND);
     return ok(language);

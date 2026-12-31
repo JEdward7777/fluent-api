@@ -171,7 +171,9 @@ const passageChecksRoute = createRoute({
 server.openapi(passageChecksRoute, async (c) => {
   const { scope, checks, verses } = c.req.valid('json');
   const project = c.get('project')!;
-  const result = await callGreekRoomChecks({ scope, checks, verses }, project, c.req.raw.signal);
+  const result = await callGreekRoomChecks({ scope, checks, verses }, project, {
+    requestSignal: c.req.raw.signal,
+  });
 
   if (!result.ok) {
     const { message, code, status, retryAfter } = result.error;

@@ -1,7 +1,7 @@
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 
 import type { ProjectWithLanguageNames } from '@/domains/projects/projects.types';
-import type { Result } from '@/lib/types';
+import type { DbTransaction, Result } from '@/lib/types';
 
 import { getLanguageById } from '@/domains/languages/languages.service';
 import env from '@/env';
@@ -46,9 +46,9 @@ export async function callGreekRoomChecks(
     ProjectWithLanguageNames,
     'id' | 'name' | 'targetLanguageId' | 'targetLanguageName'
   >,
-  requestSignal?: AbortSignal
+  { requestSignal, tx }: { requestSignal?: AbortSignal; tx?: DbTransaction } = {}
 ): Promise<Result<GreekRoomChecksResponse, ChecksError>> {
-  const language = await getLanguageById(project.targetLanguageId);
+  const language = await getLanguageById(project.targetLanguageId, tx);
   if (!language.ok) {
     return {
       ok: false,

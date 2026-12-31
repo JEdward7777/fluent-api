@@ -135,7 +135,8 @@ export async function handleCorpus(
         checks,
         verses: saved.map((verse) => ({ snt_id: id(verse), text: verse.content })),
       },
-      project
+      project,
+      { tx }
     );
     if (!upstream.ok) return upstream;
     const batch = upstream.data.result;
