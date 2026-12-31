@@ -17,7 +17,7 @@ import {
 } from './greek-room-check-ignores.types';
 
 const path = '/ai/tools/greek-room/ignores';
-const tags = ['AI Tools'];
+const tags = ['AI Tools - Greek Room Ignores'];
 const middleware = [
   authenticateUser,
   requirePermission(PERMISSIONS.AI_TOOLS_USE),
