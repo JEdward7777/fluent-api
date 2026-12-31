@@ -7,6 +7,8 @@ import { ProjectPolicy } from '@/domains/projects/project.policy';
 import * as projectService from '@/domains/projects/projects.service';
 import { resolveIsProjectMember } from '@/domains/projects/users/project-users.service';
 import { MAX_POSTGRES_INT } from '@/lib/constants';
+import { PERMISSIONS } from '@/lib/permissions';
+import { authorize } from '@/lib/services/permissions/authorize';
 import { getHttpStatus } from '@/lib/types';
 
 /**
@@ -23,7 +25,7 @@ import { getHttpStatus } from '@/lib/types';
  * access to prevent enumeration. Lookup/database errors return their own status (500).
  * On success, sets `project` for the handler.
  */
-export function requireAiToolsAccess() {
+export function requireAiToolsAccess({ requireMembershipAndScopedPermission = false } = {}) {
   return createMiddleware<AppEnv>(async (c, next) => {
     const user = c.get('user')!;
     const policyUser = { id: user.id, grants: user.grants };
@@ -79,7 +81,19 @@ export function requireAiToolsAccess() {
       return c.json({ message: 'Project not found' }, HttpStatusCodes.NOT_FOUND);
     }
 
-    c.set('project', projectResult.data);
+    const project = projectResult.data;
+    if (
+      requireMembershipAndScopedPermission &&
+      (!isProjectMember ||
+        !authorize(policyUser, PERMISSIONS.AI_TOOLS_USE, {
+          orgId: project.organization,
+          projectId: project.id,
+        }))
+    ) {
+      return c.json({ message: 'Insufficient permissions' }, HttpStatusCodes.FORBIDDEN);
+    }
+
+    c.set('project', project);
 
     return next();
   });

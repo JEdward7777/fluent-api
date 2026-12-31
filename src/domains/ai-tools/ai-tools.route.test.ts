@@ -1,14 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProjectWithLanguageNames } from '@/domains/projects/projects.types';
 
+import { getLanguageById } from '@/domains/languages/languages.service';
 import * as projectsService from '@/domains/projects/projects.service';
 import * as projectUsersService from '@/domains/projects/users/project-users.service';
 import { findGrantsByUserId } from '@/domains/user-roles/user-roles.repository';
 import { getUserByEmail } from '@/domains/users/users.service';
+import env from '@/env';
+import { RareCharacterSelector } from '@/lib/greek-room-checks';
 import { auth } from '@/lib/auth';
 import { PERMISSIONS } from '@/lib/permissions';
-import { err, ErrorCode, ErrorMessages } from '@/lib/types';
+import { err, ErrorCode, ErrorMessages, ok } from '@/lib/types';
 import { server } from '@/server/server';
 
 import { callRepeatedWords } from './ai-tools.service';
@@ -58,6 +61,8 @@ vi.mock('@/domains/projects/users/project-users.service', () => ({
   resolveIsProjectMember: vi.fn(),
 }));
 
+vi.mock('@/domains/languages/languages.service', () => ({ getLanguageById: vi.fn() }));
+
 vi.mock('./ai-tools.service', () => ({
   callRepeatedWords: vi.fn(),
 }));
@@ -81,7 +86,25 @@ const PROJECT = {
   id: PROJECT_ID,
   name: 'Test Project',
   organization: 1,
-} as ProjectWithLanguageNames;
+  sourceLanguageId: 1,
+  targetLanguageId: 2,
+  sourceLanguageName: 'English',
+  targetLanguageName: 'Spanish',
+  sourceName: 'Test Bible',
+  isActive: true,
+  status: 'active',
+  createdBy: 1,
+  createdAt: new Date('2024-01-01T00:00:00Z'),
+  updatedAt: new Date('2024-01-01T00:00:00Z'),
+  metadata: {},
+  sourceBibleId: null,
+  pericopeSetId: null,
+  lastActivityAt: null,
+  lastChapterActivity: null,
+  chapterStatusCounts: {},
+  milestoneCount: 0,
+  workflowConfig: [],
+} satisfies ProjectWithLanguageNames;
 
 const APP_USER = {
   id: 1,
@@ -344,5 +367,305 @@ describe('POST /ai/tools/greek-room/repeated-words', () => {
       VALID_BODY,
       expect.objectContaining({ id: PROJECT_ID, name: 'Test Project' })
     );
+  });
+});
+
+const CHECKS_PATH = '/ai/tools/greek-room/checks';
+const VALID_CHECKS = {
+  scope: 'passage',
+  project_unit_id: PROJECT_UNIT_ID,
+  checks: ['GreekRoom:Wildebeest:punctuation:unexpected', 'GreekRoom:Wildebeest:script'],
+  verses: [
+    { snt_id: 'JHN 1:1', text: 'Try | this,. 👍' },
+    { snt_id: 'JHN 1:2', text: 'Light аnd day' },
+  ],
+};
+const LANGUAGE = {
+  id: PROJECT.targetLanguageId,
+  langName: 'Spanish',
+  langNameLocalized: 'Español',
+  langCodeIso6393: 'spa',
+  scriptDirection: 'ltr' as const,
+  updatedAt: null,
+};
+const PROJECT_GRANT = {
+  orgId: PROJECT.organization,
+  projectId: PROJECT.id,
+  permissions: new Set([PERMISSIONS.AI_TOOLS_USE, PERMISSIONS.PROJECT_VIEW]),
+};
+
+function postChecks(body: unknown = VALID_CHECKS, signal?: AbortSignal) {
+  return server.request(CHECKS_PATH, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: env.FRONTEND_URL },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+function buildChecksEnvelope() {
+  return {
+    ...buildEnvelope(),
+    tool: 'greek_room.checks',
+    status: 'completed',
+    result: {
+      lang_code: 'spa',
+      scope: 'passage',
+      findings: [
+        {
+          selector: 'GreekRoom:Wildebeest:script',
+          check: 'script:mixed',
+          snt_id: 'JHN 1:2',
+          orig: 'аnd',
+          span: [[6, 9]],
+          severity: 0.6,
+          minority_script: 'Cyrillic',
+          minority_script_span: [[6, 7]],
+          scripts: ['Latin', 'Cyrillic'],
+          action_menu: [{ substitute: 'and', confidence: 0.8 }],
+          metadata: { retained: [{ value: true }] },
+        },
+      ],
+      errors: [
+        {
+          provider: 'wildebeest',
+          checks: ['GreekRoom:Wildebeest:punctuation:unexpected'],
+          code: 'provider_failed',
+          message: 'One check failed',
+        },
+      ],
+      version: {
+        greek_room: 'pinned',
+        greek_room_format: '0.0.4',
+        greek_room_wildebeest: 'pinned',
+      },
+      insufficient_text: false,
+    },
+  };
+}
+
+describe('POST /ai/tools/greek-room/checks', () => {
+  const fetchUpstream = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fetchUpstream.mockReset();
+    vi.stubGlobal('fetch', fetchUpstream);
+    asAuthenticatedUser(true);
+    vi.mocked(findGrantsByUserId).mockResolvedValue(ok([PROJECT_GRANT]));
+    vi.mocked(getLanguageById).mockResolvedValue(ok(LANGUAGE));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('forwards the server-derived project and language and preserves the inline job', async () => {
+    const envelope = buildChecksEnvelope();
+    fetchUpstream.mockResolvedValue(Response.json(envelope));
+
+    const response = await postChecks();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(envelope);
+    expect(getLanguageById).toHaveBeenCalledWith(PROJECT.targetLanguageId);
+    const [url, request] = fetchUpstream.mock.calls[0]!;
+    expect(new URL(String(url)).pathname).toMatch(/\/tools\/greek-room\/checks$/);
+    expect(request?.headers).toMatchObject({ 'X-API-Key': env.FLUENT_AI_KEY });
+    expect(JSON.parse(String(request?.body))).toEqual({
+      lang_code: 'spa',
+      lang_name: 'Spanish',
+      project_id: String(PROJECT_ID),
+      project_name: PROJECT.name,
+      scope: VALID_CHECKS.scope,
+      checks: VALID_CHECKS.checks,
+      verses: VALID_CHECKS.verses,
+    });
+  });
+
+  it('relays terminal failed jobs with their structured error details', async () => {
+    const envelope = {
+      ...buildChecksEnvelope(),
+      status: 'failed',
+      result: null,
+      error: { code: 'TOOL_EXECUTION_ERROR', message: 'Failed', details: { errors: [{}] } },
+    };
+    fetchUpstream.mockResolvedValue(Response.json(envelope));
+
+    const response = await postChecks();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(envelope);
+  });
+
+  it.each([
+    { checks: ['GreekRoom:Wildebeest'] },
+    { checks: [RareCharacterSelector] },
+    { checks: [] },
+    { checks: VALID_CHECKS.checks.concat(VALID_CHECKS.checks) },
+    { scope: 'corpus' },
+    { lang_code: 'eng' },
+    { project_id: PROJECT_ID },
+    { verses: [] },
+    { verses: [VALID_CHECKS.verses[0], VALID_CHECKS.verses[0]] },
+    { verses: [{ snt_id: ' broken ', text: 'draft' }] },
+    { verses: [{ snt_id: 'JHN 1:1', text: '\ud800' }] },
+    { verses: [{ snt_id: 'JHN 1:1', text: 'draft', metadata: {} }] },
+  ])('rejects invalid input %j before calling Fluent AI', async (overrides) => {
+    const response = await postChecks({ ...VALID_CHECKS, ...overrides });
+
+    expect(response.status).toBe(400);
+    expect(getLanguageById).not.toHaveBeenCalled();
+    expect(fetchUpstream).not.toHaveBeenCalled();
+  });
+
+  it('requires authentication', async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(null);
+    expect((await postChecks()).status).toBe(401);
+    expect(fetchUpstream).not.toHaveBeenCalled();
+  });
+
+  it('requires scoped AI tools permission even for a project member with read access', async () => {
+    vi.mocked(findGrantsByUserId).mockResolvedValue(
+      ok([
+        { ...PROJECT_GRANT, permissions: new Set([PERMISSIONS.PROJECT_VIEW]) },
+        { ...PROJECT_GRANT, projectId: PROJECT_UNIT_ID },
+        { ...PROJECT_GRANT, orgId: PROJECT.organization + 1, projectId: null },
+      ])
+    );
+
+    expect((await postChecks()).status).toBe(403);
+    expect(fetchUpstream).not.toHaveBeenCalled();
+  });
+
+  it('requires project membership even when the grant permits reading and using AI tools', async () => {
+    vi.mocked(projectUsersService.resolveIsProjectMember).mockResolvedValue(false);
+
+    expect((await postChecks()).status).toBe(403);
+    expect(fetchUpstream).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 for an unknown unit or an unreadable project', async () => {
+    expect((await postChecks({ ...VALID_CHECKS, project_unit_id: 999 })).status).toBe(404);
+    asAuthenticatedUser(true, false);
+    expect((await postChecks()).status).toBe(404);
+    expect(fetchUpstream).not.toHaveBeenCalled();
+  });
+
+  it.each([null, ''])('uses the unknown language fallback for an ISO code of %j', async (code) => {
+    vi.mocked(getLanguageById).mockResolvedValue(ok({ ...LANGUAGE, langCodeIso6393: code }));
+    fetchUpstream.mockResolvedValue(Response.json(buildChecksEnvelope()));
+
+    expect((await postChecks()).status).toBe(200);
+    expect(JSON.parse(String(fetchUpstream.mock.calls[0]?.[1]?.body))).toMatchObject({
+      lang_code: '<unknown>',
+      lang_name: 'Spanish',
+    });
+  });
+
+  it('returns 500 when the project language record cannot be loaded', async () => {
+    vi.mocked(getLanguageById).mockResolvedValue(err(ErrorCode.LANGUAGE_NOT_FOUND));
+
+    expect((await postChecks()).status).toBe(500);
+    expect(fetchUpstream).not.toHaveBeenCalled();
+  });
+
+  it('allows browser preflight from an allowed origin', async () => {
+    const response = await server.request(CHECKS_PATH, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: env.FRONTEND_URL,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+      },
+    });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(env.FRONTEND_URL);
+    expect(response.headers.get('Access-Control-Allow-Credentials')).toBe('true');
+    expect(response.headers.get('Access-Control-Allow-Methods')).toContain('POST');
+    expect(response.headers.get('Access-Control-Allow-Headers')?.toLowerCase()).toBe(
+      'authorization,content-type'
+    );
+    expect(fetchUpstream).not.toHaveBeenCalled();
+  });
+
+  it.each(['001', 'Wed, 21 Oct 2026 07:28:00 GMT', null])(
+    'preserves and exposes the upstream Retry-After header %s on a 503',
+    async (retryAfter) => {
+      const upstream = new Response('busy', {
+        status: 503,
+        headers: retryAfter === null ? undefined : { 'Retry-After': retryAfter },
+      });
+      fetchUpstream.mockResolvedValue(upstream);
+
+      const response = await postChecks();
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Retry-After')).toBe(upstream.headers.get('Retry-After'));
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe(env.FRONTEND_URL);
+      expect(response.headers.get('Access-Control-Expose-Headers')?.split(/,\s*/)).toEqual(
+        expect.arrayContaining(['Retry-After', 'set-auth-token', 'ETag'])
+      );
+    }
+  );
+
+  it.each([
+    () => new Response('upstream validation failed', { status: 422 }),
+    () => new Response('upstream tool timeout', { status: 502 }),
+    () => new Response('not JSON'),
+    () => Response.json({ tool: 'other.check' }),
+  ])('maps other upstream failures to 502 without backoff headers', async (buildResponse) => {
+    fetchUpstream.mockResolvedValue(buildResponse());
+
+    const response = await postChecks();
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get('Retry-After')).toBeNull();
+  });
+
+  it('applies a deadline while reading the upstream response body', async () => {
+    const deadline = new AbortController();
+    using timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+    expect(timeout).not.toHaveBeenCalled();
+    fetchUpstream.mockImplementation(async (_url, options) => {
+      const stream = new ReadableStream({
+        start(controller) {
+          options?.signal?.addEventListener('abort', () =>
+            controller.error(options.signal?.reason)
+          );
+          queueMicrotask(() =>
+            deadline.abort(new DOMException('Deadline elapsed', 'TimeoutError'))
+          );
+        },
+      });
+      return new Response(stream);
+    });
+
+    const response = await postChecks(undefined, new AbortController().signal);
+
+    expect(response.status).toBe(504);
+    expect(response.headers.get('Retry-After')).toBeNull();
+  });
+
+  it('cancels the upstream fetch when the request is aborted', async () => {
+    const request = new AbortController();
+    const { promise: started, resolve: markStarted } = Promise.withResolvers<AbortSignal>();
+    fetchUpstream.mockImplementation(async (_url, options) => {
+      const signal = options!.signal!;
+      markStarted(signal);
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason))
+      );
+    });
+
+    const pending = postChecks(undefined, request.signal);
+    const upstreamSignal = await started;
+    request.abort();
+
+    expect(upstreamSignal.aborted).toBe(true);
+    const response = await pending;
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: 'Greek Room checks request was aborted' });
   });
 });

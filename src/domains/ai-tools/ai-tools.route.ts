@@ -11,6 +11,11 @@ import { server } from '@/server/server';
 import { requireAiToolsAccess } from './ai-tools-auth.middleware';
 import { callRepeatedWords } from './ai-tools.service';
 import { RepeatedWordsRequestSchema, RepeatedWordsResponseSchema } from './ai-tools.types';
+import { callGreekRoomChecks } from './greek-room-checks.service';
+import {
+  GreekRoomChecksResponseSchema,
+  PassageChecksRequestSchema,
+} from './greek-room-checks.types';
 
 // Standard fluent-api error body shape ({ error, code, details }) used for all
 // non-2xx responses, per decision D9 / §10.3 — successes pass the fluent-ai
@@ -103,4 +108,73 @@ server.openapi(repeatedWordsRoute, async (c) => {
       : HttpStatusCodes.ACCEPTED;
 
   return c.json(envelope as never, status as never);
+});
+
+const checksErrorResponseSchema = errorResponseSchema.pick({ error: true, code: true });
+
+const passageChecksRoute = createRoute({
+  tags: ['AI Tools'],
+  method: 'post',
+  path: '/ai/tools/greek-room/checks',
+  middleware: [
+    authenticateUser,
+    requirePermission(PERMISSIONS.AI_TOOLS_USE),
+    requireAiToolsAccess({ requireMembershipAndScopedPermission: true }),
+  ] as const,
+  request: {
+    body: {
+      required: true,
+      ...jsonContent(PassageChecksRequestSchema, 'Selected checks and ordered draft verses'),
+    },
+  },
+  responses: {
+    [HttpStatusCodes.OK]: jsonContent(GreekRoomChecksResponseSchema, 'Completed inline check job'),
+    [HttpStatusCodes.BAD_REQUEST]: jsonContent(
+      createMessageObjectSchema('Bad Request'),
+      'Invalid passage'
+    ),
+    [HttpStatusCodes.UNAUTHORIZED]: jsonContent(
+      createMessageObjectSchema('Unauthorized'),
+      'Authentication required'
+    ),
+    [HttpStatusCodes.FORBIDDEN]: jsonContent(
+      createMessageObjectSchema('Forbidden'),
+      'Inactive user, missing project membership or missing AI tools permission'
+    ),
+    [HttpStatusCodes.NOT_FOUND]: jsonContent(
+      createMessageObjectSchema('Project not found'),
+      'Unknown project unit or project not visible to the caller'
+    ),
+    [HttpStatusCodes.INTERNAL_SERVER_ERROR]: jsonContent(
+      z.union([createMessageObjectSchema('Internal Server Error'), checksErrorResponseSchema]),
+      'Project or language lookup failed'
+    ),
+    [HttpStatusCodes.BAD_GATEWAY]: jsonContent(
+      checksErrorResponseSchema,
+      'Upstream Fluent AI error'
+    ),
+    [HttpStatusCodes.SERVICE_UNAVAILABLE]: {
+      ...jsonContent(checksErrorResponseSchema, 'Fluent AI check capacity is occupied'),
+      headers: { 'Retry-After': { schema: { type: 'string' } } },
+    },
+    [HttpStatusCodes.GATEWAY_TIMEOUT]: jsonContent(
+      checksErrorResponseSchema,
+      'Upstream Fluent AI request deadline elapsed'
+    ),
+  },
+  summary: 'Run selected Greek Room passage checks',
+});
+
+server.openapi(passageChecksRoute, async (c) => {
+  const { scope, checks, verses } = c.req.valid('json');
+  const project = c.get('project')!;
+  const result = await callGreekRoomChecks({ scope, checks, verses }, project, c.req.raw.signal);
+
+  if (!result.ok) {
+    const { message, code, status, retryAfter } = result.error;
+    if (retryAfter != null) c.header('Retry-After', retryAfter);
+    return c.json({ error: message, code }, status);
+  }
+
+  return c.json(result.data, HttpStatusCodes.OK);
 });
