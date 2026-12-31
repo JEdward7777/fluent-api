@@ -148,6 +148,17 @@ const EnvBaseSchema = z.object({
 
   GREEK_ROOM_PASSAGE_DEFAULT_CHECKS: checkDefaultsEnvSchema('passage'),
   GREEK_ROOM_CORPUS_DEFAULT_CHECKS: checkDefaultsEnvSchema('corpus'),
+  GREEK_ROOM_CORPUS_REFRESH_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(15 * 60_000),
+  // Match fluent-ai's Greek Room pin when deploying a new version of corpus checks.
+  GREEK_ROOM_CORPUS_CHECK_VERSION: z
+    .string()
+    .trim()
+    .min(1)
+    .default('0f7b4e9ead917aa27a908742be434be5971dec19'),
   GREEK_ROOM_MINIMUM_SEVERITY: z.preprocess(
     (value) => (typeof value === 'string' && value.trim() ? Number(value) : undefined),
     CheckSeveritySchema.optional()

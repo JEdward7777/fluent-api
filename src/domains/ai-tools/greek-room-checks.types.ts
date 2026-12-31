@@ -58,7 +58,7 @@ const nonempty = z.string().min(1);
 const offset = z.number().int().nonnegative();
 const spanSchema = z.array(z.tuple([offset, offset]));
 
-const checkFindingSchema = z
+export const checkFindingSchema = z
   .object({
     selector: CheckSelectorSchema,
     check: nonempty,

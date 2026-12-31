@@ -37,6 +37,7 @@ import '@/domains/ai-suggestions/ai-suggestions.route';
 import '@/domains/ai-suggestions/ai-suggestions.internal.route';
 import '@/domains/ai-tools/ai-tools.route';
 import '@/domains/ai-tools/greek-room-check-ignores/greek-room-check-ignores.route';
+import '@/domains/ai-tools/greek-room-corpus/greek-room-corpus.route';
 import '@/domains/ai-tools/tts.route';
 import '@/domains/pericopes/pericopes.route';
 import '@/domains/translation-resources/translation-resources.route';

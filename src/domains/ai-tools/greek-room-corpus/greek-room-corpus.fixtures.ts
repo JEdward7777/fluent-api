@@ -1,0 +1,25 @@
+import type { ProjectWithLanguageNames } from '@/domains/projects/projects.types';
+
+export const PROJECT = {
+  id: 1,
+  name: 'Test corpus project',
+  organization: 1,
+  sourceLanguageId: 1,
+  targetLanguageId: 2,
+  sourceLanguageName: 'English',
+  targetLanguageName: 'Spanish',
+  sourceName: 'Test Bible',
+  isActive: true,
+  status: 'active',
+  createdBy: 1,
+  createdAt: new Date('2024-01-01T00:00:00Z'),
+  updatedAt: new Date('2024-01-01T00:00:00Z'),
+  metadata: {},
+  sourceBibleId: null,
+  pericopeSetId: null,
+  lastActivityAt: null,
+  lastChapterActivity: null,
+  chapterStatusCounts: {},
+  milestoneCount: 0,
+  workflowConfig: [],
+} satisfies ProjectWithLanguageNames;
