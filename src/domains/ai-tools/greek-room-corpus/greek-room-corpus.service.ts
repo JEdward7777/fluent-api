@@ -7,19 +7,25 @@ import type { DbTransaction, Result } from '@/lib/types';
 import env from '@/env';
 import { ErrorCode, ok } from '@/lib/types';
 
-import type { CorpusChapterData, CorpusRequest, CorpusResponse } from './greek-room-corpus.types';
+import type {
+  CorpusChapterData,
+  CorpusRequest,
+  CorpusResponse,
+  CorpusRetry,
+} from './greek-room-corpus.types';
 
 import { callGreekRoomChecks } from '../greek-room-checks.service';
 import * as repo from './greek-room-corpus.repository';
 
 type UpstreamFailure = Extract<Awaited<ReturnType<typeof callGreekRoomChecks>>, { ok: false }>;
 type CorpusError =
-  | UpstreamFailure['error']
+  | (UpstreamFailure['error'] & { retry?: CorpusRetry })
   | {
       code: typeof ErrorCode.NOT_FOUND;
       status: typeof HttpStatusCodes.NOT_FOUND;
       message: string;
       retryAfter?: never;
+      retry?: never;
     };
 
 type CorpusResult = Result<CorpusResponse, CorpusError>;
@@ -107,6 +113,19 @@ export async function handleCorpus(
   }
 
   const checks = request.action === 'automatic' ? defaults : request.checks;
+  const resultKey = request.action === 'manual' && hasPreview ? previewKey : publishedKey;
+  const batchKey = JSON.stringify(resultKey);
+  const matchingRetry = request.retry?.batch_key === batchKey ? request.retry : undefined;
+  // Observe the batch before attempting the lock, so a completion between a refusal and
+  // the retry can be recognized. Retain the original observation throughout the attempt.
+  const retry =
+    request.action === 'manual'
+      ? (matchingRetry ?? {
+          batch_key: batchKey,
+          completed_at:
+            (await repo.readChapter(resultKey, chapter))?.completedAt.toISOString() ?? null,
+        })
+      : undefined;
   const result = await repo.withProjectScan(project.id, async (tx): Promise<CorpusResult> => {
     if (request.action === 'automatic') {
       const status = await readStatus(tx);
@@ -117,6 +136,15 @@ export async function handleCorpus(
 
     const saved = await repo.captureSavedVerses(project.id, tx);
     const fingerprint = fingerprintOf(saved);
+    if (retry) {
+      const latest = await repo.readChapter(resultKey, chapter, tx);
+      if (
+        latest?.fingerprint === fingerprint &&
+        latest.completedAt.toISOString() !== retry.completed_at
+      ) {
+        return ok(await readStatus(tx));
+      }
+    }
     saved.sort(
       (a, b) =>
         a.bookId - b.bookId ||
@@ -138,7 +166,11 @@ export async function handleCorpus(
       project,
       { tx }
     );
-    if (!upstream.ok) return upstream;
+    if (!upstream.ok) {
+      return upstream.error.status === HttpStatusCodes.SERVICE_UNAVAILABLE
+        ? { ok: false, error: { ...upstream.error, retry } }
+        : upstream;
+    }
     const batch = upstream.data.result;
     if (
       !batch ||
@@ -167,7 +199,7 @@ export async function handleCorpus(
     }
 
     await repo.publish(
-      request.action === 'manual' && hasPreview ? previewKey : publishedKey,
+      resultKey,
       {
         fingerprint,
         completedAt: new Date(),
@@ -187,6 +219,7 @@ export async function handleCorpus(
         status: HttpStatusCodes.SERVICE_UNAVAILABLE,
         message: 'A Greek Room corpus refresh is already running for this project',
         retryAfter: '1',
+        retry,
       },
     }
   );

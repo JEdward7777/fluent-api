@@ -9,9 +9,17 @@ import { server } from '@/server/server';
 
 import { requireAiToolsAccess } from '../ai-tools-auth.middleware';
 import { handleCorpus } from './greek-room-corpus.service';
-import { CorpusRequestSchema, CorpusResponseSchema } from './greek-room-corpus.types';
+import {
+  CorpusRequestSchema,
+  CorpusResponseSchema,
+  CorpusRetrySchema,
+} from './greek-room-corpus.types';
 
-const errorBody = z.object({ code: z.string(), error: z.string() });
+const errorBody = z.object({
+  code: z.string(),
+  error: z.string(),
+  retry: CorpusRetrySchema.optional(),
+});
 const errorOrMessage = z.union([errorBody, z.object({ message: z.string() })]);
 
 const corpusRoute = createRoute({
@@ -53,9 +61,9 @@ server.openapi(corpusRoute, async (c) => {
   c.header('Cache-Control', 'no-store');
   const result = await handleCorpus(c.req.valid('json'), c.get('project')!);
   if (!result.ok) {
-    const { status, code, message, retryAfter } = result.error;
+    const { status, code, message, retryAfter, retry } = result.error;
     if (retryAfter != null) c.header('Retry-After', retryAfter);
-    return c.json({ code, error: message }, status);
+    return c.json({ code, error: message, ...(retry ? { retry } : {}) }, status);
   }
   return c.json(result.data, HttpStatusCodes.OK);
 });

@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import env from '@/env';
 import { RareCharacterSelector } from '@/lib/greek-room-checks';
-import { ok } from '@/lib/types';
+import { ErrorCode, ok } from '@/lib/types';
 
 import type { GreekRoomChecksBatch, GreekRoomChecksResponse } from '../greek-room-checks.types';
 import type { CorpusRequest } from './greek-room-corpus.types';
@@ -178,6 +178,53 @@ describe('project corpus snapshot', () => {
       },
     });
   });
+
+  it.each(['published', 'preview'] as const)(
+    'reuses a %s batch completed during a manual retry only while its snapshot is current',
+    async (mode) => {
+      if (mode === 'preview') env.GREEK_ROOM_CORPUS_DEFAULT_CHECKS = [];
+      upstream.mockResolvedValueOnce({
+        ok: false,
+        error: {
+          status: 503,
+          code: ErrorCode.AI_SERVICE_UNAVAILABLE,
+          message: 'Busy',
+        },
+      });
+      const refused = await run('manual');
+      expect(refused).toMatchObject({ error: { retry: { completed_at: null } } });
+      if (refused.ok || !refused.error.retry) return;
+      const retry = refused.error.retry;
+      const manualRetry = () =>
+        handleCorpus(
+          {
+            action: 'manual',
+            checks,
+            project_unit_id: 7,
+            chapter_assignment_id: 77,
+            retry,
+          },
+          PROJECT
+        );
+
+      const published = await run('manual');
+      expect(published).toMatchObject({ data: { [mode]: { insufficient_text: false } } });
+      await expect(manualRetry()).resolves.toEqual(published);
+      expect(upstream).toHaveBeenCalledTimes(2);
+
+      await client.exec(
+        "UPDATE translated_verses SET content = 'edited' WHERE bible_text_id = 502"
+      );
+      await manualRetry();
+      expect(upstream).toHaveBeenCalledTimes(3);
+      await run('manual');
+      expect(upstream).toHaveBeenCalledTimes(4);
+
+      env.GREEK_ROOM_CORPUS_CHECK_VERSION = 'different-version';
+      await manualRetry();
+      expect(upstream).toHaveBeenCalledTimes(5);
+    }
+  );
 
   it('isolates manual previews and invalidates results from a previous check version', async () => {
     env.GREEK_ROOM_CORPUS_DEFAULT_CHECKS = [];
