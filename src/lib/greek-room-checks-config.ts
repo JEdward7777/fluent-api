@@ -4,8 +4,8 @@ import env from '@/env';
 
 import { buildFeatures } from './features';
 import {
-  CheckScopeSchema,
   ChecksCatalog,
+  CheckScopeSchema,
   CheckSelectorSchema,
   CheckSeveritySchema,
   RepeatedWordsSelector,

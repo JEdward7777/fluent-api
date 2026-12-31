@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import env from '@/env';
 
-import { buildChecksConfig } from './greek-room-checks-config';
 import {
   checkDefaultsEnvSchema,
   RareCharacterSelector,
   RepeatedWordsSelector,
 } from './greek-room-checks';
+import { buildChecksConfig } from './greek-room-checks-config';
 
-describe('Greek Room checks configuration', () => {
+describe('greek Room checks configuration', () => {
   it('publishes all nine individual selectors without selecting them by default', () => {
     const config = buildChecksConfig({
       ...env,
