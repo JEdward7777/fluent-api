@@ -14,7 +14,7 @@ const unicodeString = z
   .string()
   .refine((value) => value.isWellFormed(), 'Text must contain valid Unicode');
 
-const checkVerseSchema = z
+export const checkVerseSchema = z
   .object({
     snt_id: unicodeString.refine(
       (value) =>

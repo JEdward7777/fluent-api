@@ -13,8 +13,17 @@ import { err, ErrorCode, ok } from '@/lib/types';
 import { authenticate } from '@/middlewares/authenticate';
 import { server } from '@/server/server';
 
+import {
+  changeSnapshot,
+  readSnapshot,
+} from './greek-room-check-ignores/greek-room-check-ignores.repository';
 import './ai-tools.route';
+import './greek-room-check-ignores/greek-room-check-ignores.route';
 
+vi.mock('./greek-room-check-ignores/greek-room-check-ignores.repository', () => ({
+  changeSnapshot: vi.fn(),
+  readSnapshot: vi.fn(),
+}));
 vi.mock('@/lib/auth', () => ({ auth: {} }));
 vi.mock('@/middlewares/authenticate', () => ({ authenticate: vi.fn() }));
 vi.mock('@/domains/languages/languages.service', () => ({ getLanguageById: vi.fn() }));
@@ -373,5 +382,80 @@ describe('POST /ai/tools/greek-room/checks', () => {
     const response = await pending;
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({ error: 'Greek Room checks request was aborted' });
+  });
+});
+
+describe('personal Greek Room check ignores', () => {
+  const path = '/ai/tools/greek-room/ignores';
+  const identity = { project_unit_id: PROJECT_UNIT_ID };
+  const command = { ...identity, action: 'ignore_project', check: 'script:mixed', orig: ' а ' };
+  const request = (method: 'POST' | 'PATCH', body: unknown) =>
+    server.request(method === 'POST' ? `${path}/query` : path, {
+      method,
+      headers: { 'Content-Type': 'application/json', Origin: env.FRONTEND_URL },
+      body: JSON.stringify(body),
+    });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    setUser([PROJECT_GRANT]);
+    vi.mocked(getProjectById).mockResolvedValue(ok(PROJECT));
+    vi.mocked(getProjectIdByUnitId).mockResolvedValue(ok({ projectId: PROJECT_ID }));
+    vi.mocked(resolveIsProjectMember).mockResolvedValue(true);
+    vi.mocked(readSnapshot).mockResolvedValue({ revision: 0, rules: [] });
+    vi.mocked(changeSnapshot).mockImplementation(async (_user, _project, change) =>
+      ok({ revision: 1, rules: change([]) })
+    );
+  });
+
+  it('reads and writes only the authenticated user and the project resolved from their unit', async () => {
+    const before = await request('POST', identity);
+    expect(before.status).toBe(200);
+    expect(before.headers.get('Cache-Control')).toBe('no-store');
+    expect(await before.json()).toEqual({ revision: 0, rules: [] });
+    expect(readSnapshot).toHaveBeenCalledWith(1, PROJECT_ID);
+
+    const updated = await request('PATCH', command);
+    expect(updated.status).toBe(200);
+    expect(await updated.json()).toEqual({
+      revision: 1,
+      rules: [{ check: command.check, orig: command.orig, snt_id: null, verdict: 'ignore' }],
+    });
+    expect(changeSnapshot).toHaveBeenCalledWith(1, PROJECT_ID, expect.any(Function));
+  });
+
+  it.each(['POST', 'PATCH'] as const)(
+    'requires scoped grants and membership on %s',
+    async (method) => {
+      const body = method === 'POST' ? identity : command;
+      const wrongProjectGrant = { ...PROJECT_GRANT, projectId: PROJECT_ID + 1 };
+      setUser([wrongProjectGrant]);
+      expect((await request(method, body)).status).toBe(403);
+
+      setUser([PROJECT_GRANT]);
+      vi.mocked(resolveIsProjectMember).mockResolvedValue(false);
+      expect((await request(method, body)).status).toBe(403);
+      expect(readSnapshot).not.toHaveBeenCalled();
+      expect(changeSnapshot).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    { orig: '' },
+    { check: '' },
+    { check: 'GreekRoom:Owl:RepeatedWords' },
+    { project_id: PROJECT_ID },
+    { user_id: 2 },
+    { action: 'ignore_verse', snt_id: '' },
+  ])('rejects invalid or additional fields %o', async (changes) => {
+    expect((await request('PATCH', { ...command, ...changes })).status).toBe(400);
+    expect(changeSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('returns 500 on failed reads and writes', async () => {
+    vi.mocked(readSnapshot).mockRejectedValue(new Error('read failed'));
+    vi.mocked(changeSnapshot).mockRejectedValue(new Error('transaction failed'));
+    expect((await request('POST', identity)).status).toBe(500);
+    expect((await request('PATCH', command)).status).toBe(500);
   });
 });
